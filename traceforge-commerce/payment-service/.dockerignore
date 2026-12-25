@@ -2,3 +2,4 @@
 !target/
 target/*
 !target/payment-service-*.jar
+!target/otel-agent.jar

@@ -2,6 +2,8 @@
 
 Run commands from **D:\M-TraceForgeAI\traceforge-commerce** in PowerShell 7. Use one runtime at a time on loopback ports 8281–8283. IntelliJ, Compose and Kubernetes use separate databases. Starting one does not migrate data from another.
 
+The five telemetry services run alongside commerce. See [observability](OBSERVABILITY.md) for their ports and tests.
+
 ## Architecture
 
 ```mermaid
@@ -17,7 +19,7 @@ flowchart LR
     DB --> V[Persistent volume]
 ```
 
-Each service has its own Dockerfile. The Maven build runs on the host. The image contains the executable JAR and Java 21 runtime and runs as UID 10001. The container profile binds to port 8080. Compose DNS and Kubernetes Services provide the same hostnames. PostgreSQL stays internal.
+Each service has its own Dockerfile. The Maven build runs on the host. The image contains the executable JAR, OpenTelemetry agent and Java 21 runtime and runs as UID 10001. The container profile binds to port 8080. Compose DNS and Kubernetes Services provide the same hostnames. PostgreSQL stays internal.
 
 ## Build and verify with Docker Compose
 
@@ -50,15 +52,21 @@ if (@(kind get clusters) -notcontains 'traceforge') {
 }
 kind get kubeconfig --name traceforge | Set-Content -Encoding utf8NoBOM .kube/config
 $k = @('--context=kind-traceforge','-n','m-commerce')
-kind load docker-image m-traceforge/inventory-service:v1 m-traceforge/payment-service:v1 m-traceforge/order-service:v1 postgres:16-alpine --name traceforge
+$env:TEMP = "$PWD\.kube"
+$env:TMP = $env:TEMP
+kind load docker-image m-traceforge/inventory-service:v2 m-traceforge/payment-service:v2 m-traceforge/order-service:v2 postgres:16-alpine --name traceforge
+foreach ($image in "prom/prometheus:v3.2.1 grafana/loki:3.4.2 grafana/tempo:2.7.2 otel/opentelemetry-collector-contrib:0.128.0 grafana/grafana:11.6.1".Split(" ")) {
+    docker pull $image
+    kind load docker-image $image --name traceforge
+}
 kubectl @k apply -k k8s
-foreach ($name in 'postgres','inventory-service','payment-service','order-service') {
+foreach ($name in 'postgres','inventory-service','payment-service','order-service','otel-collector','loki','tempo','prometheus','grafana') {
     kubectl @k rollout status deployment/$name --timeout=210s
 }
 kubectl @k get pods,services,pvc
 ```
 
-The cluster needs a default storage class. Kustomize creates the namespace, a Secret from db.env, ConfigMaps for JVM settings and database initialization, four internal Services, four Deployments and a 1 GiB database claim. The apps explicitly use locally loaded images. No registry login is needed. Only load trusted images into this cluster.
+The cluster needs a default storage class. Kustomize creates the namespace, a Secret from db.env, ConfigMaps for JVM settings and database initialization, nine internal Services, nine Deployments and a 1 GiB database claim. The apps explicitly use locally loaded images. No registry login is needed. Only load trusted images into this cluster.
 
 ### Access and test
 
@@ -80,7 +88,7 @@ The test writes a new SKU and real orders. It verifies a 700-cent payment, reque
 ### Deployment behavior
 
 - The init container waits for the PostgreSQL Service. The startup probe allows up to three minutes for the Spring context. Readiness checks the connection to the application's database. Liveness checks the JVM application state independently so a database outage does not trigger mass restarts.
-- Each app requests 100 millicores and 192 MiB and has a limit of one CPU and 384 MiB. Rolling updates keep the existing pod available until the replacement is ready. Port forwards are tied to a single pod and may disconnect during updates.
+- Each app requests 100 millicores and 192 MiB and has a limit of one CPU and 512 MiB. Rolling updates keep the existing pod available until the replacement is ready. Port forwards are tied to a single pod and may disconnect during updates.
 - After editing code, run `mvn clean verify`, then `docker compose build`, repeat the kind image load, and run `kubectl @k rollout restart deployment/order-service` for each changed service. New image tags per release are preferable when keeping rollback history. For a new tag, update Compose and the corresponding manifest and load the same tag into kind.
 - PostgreSQL uses one replica and the Recreate strategy to prevent concurrent writers to its volume. Replacing the pod interrupts database access briefly. Local storage survives pod replacement but does not protect against deleting the cluster or namespace. This is a development deployment with one shared database account.
 - To pause the apps and release their forwarded ports without deleting data, run `kubectl @k scale deployment/order-service deployment/payment-service deployment/inventory-service --replicas=0`. Reapply the manifests to restore one replica per service. Reopen the port forwards afterward.

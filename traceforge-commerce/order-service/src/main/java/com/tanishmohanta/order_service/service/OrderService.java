@@ -5,6 +5,7 @@ import com.tanishmohanta.order_service.dto.CheckoutRequest;
 import com.tanishmohanta.order_service.entity.Order;
 import com.tanishmohanta.order_service.repository.OrderRepository;
 import java.util.UUID;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -19,7 +20,10 @@ public class OrderService {
     private final OrderRepository orders;
     private final CheckoutClient client;
 
-    public OrderService(OrderRepository orders, CheckoutClient client) {
+    private final MeterRegistry meters;
+
+    public OrderService(OrderRepository orders, CheckoutClient client, MeterRegistry meters) {
+        this.meters = meters;
         this.orders = orders;
         this.client = client;
     }
@@ -49,16 +53,22 @@ public class OrderService {
             long amount = Math.multiplyExact(price, request.quantity());
             orders.reserve(id, amount);
             client.pay(id, amount);
-            orders.status(id, "COMPLETED");
+            finish(id, "COMPLETED");
         } catch (RuntimeException failure) {
             if (!reserved && failure instanceof HttpClientErrorException.Conflict) {
-                orders.status(id, "REJECTED");
+                finish(id, "REJECTED");
             } else {
                 log.error("Reconcile order {}", id, failure);
-                orders.status(id, "REVIEW");
+                finish(id, "REVIEW");
             }
         }
         return outcome(find(id));
+    }
+
+    private void finish(String id, String status) {
+        orders.status(id, status);
+        meters.counter("commerce.orders", "status", status).increment();
+        log.info("Checkout finished orderId={} status={}", id, status);
     }
 
     private Order outcome(Order order) {

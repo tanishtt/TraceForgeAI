@@ -2,3 +2,4 @@
 !target/
 target/*
 !target/inventory-service-*.jar
+!target/otel-agent.jar

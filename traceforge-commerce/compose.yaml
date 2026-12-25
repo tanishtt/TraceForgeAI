@@ -3,11 +3,16 @@ x-app: &app
   env_file: ./k8s/db.env
   environment:
     SPRING_PROFILES_ACTIVE: container
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+    OTEL_METRICS_EXPORTER: none
+    OTEL_LOGS_EXPORTER: otlp
+    OTEL_TRACES_EXPORTER: otlp
     JAVA_TOOL_OPTIONS: -Xmx160m -XX:ActiveProcessorCount=2
   depends_on:
     postgres:
       condition: service_healthy
-  mem_limit: 384m
+  mem_limit: 512m
   cpus: 1
   healthcheck:
     test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/actuator/health/readiness || exit 1"]
@@ -17,6 +22,51 @@ x-app: &app
     start_period: 30s
 
 services:
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    mem_limit: 384m
+    ports: ["127.0.0.1:9390:9090"]
+    command: ["--config.file=/etc/commerce/prometheus.yml","--storage.tsdb.retention.time=24h"]
+    volumes:
+      - ./k8s/observability/prometheus.yml:/etc/commerce/prometheus.yml:ro
+
+  loki:
+    image: grafana/loki:3.4.2
+    mem_limit: 384m
+    ports: ["127.0.0.1:3310:3100"]
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+
+  tempo:
+    image: grafana/tempo:2.7.2
+    mem_limit: 384m
+    ports: ["127.0.0.1:3320:3200"]
+    command: ["-config.file=/etc/commerce/tempo.yml"]
+    volumes:
+      - ./k8s/observability/tempo.yml:/etc/commerce/tempo.yml:ro
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.128.0
+    mem_limit: 384m
+    command: ["--config=/etc/commerce/collector.yml"]
+    volumes:
+      - ./k8s/observability/collector.yml:/etc/commerce/collector.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.6.1
+    mem_limit: 384m
+    ports: ["127.0.0.1:3300:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Viewer"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: "/etc/commerce/checkout.json"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./k8s/observability/datasources.yml:/etc/grafana/provisioning/datasources/commerce.yml:ro
+      - ./k8s/observability/dashboards.yml:/etc/grafana/provisioning/dashboards/commerce.yml:ro
+      - ./k8s/observability/checkout.json:/etc/commerce/checkout.json:ro
+
   postgres:
     image: postgres:16-alpine
     env_file: ./k8s/db.env
@@ -32,19 +82,19 @@ services:
   order-service:
     <<: *app
     build: ./order-service
-    image: m-traceforge/order-service:v1
+    image: m-traceforge/order-service:v2
     ports: ["127.0.0.1:8281:8080"]
 
   payment-service:
     <<: *app
     build: ./payment-service
-    image: m-traceforge/payment-service:v1
+    image: m-traceforge/payment-service:v2
     ports: ["127.0.0.1:8282:8080"]
 
   inventory-service:
     <<: *app
     build: ./inventory-service
-    image: m-traceforge/inventory-service:v1
+    image: m-traceforge/inventory-service:v2
     ports: ["127.0.0.1:8283:8080"]
 
 volumes:

@@ -4,6 +4,7 @@ import com.tanishmohanta.payment_service.entity.Payment;
 import com.tanishmohanta.payment_service.service.PaymentService;
 import org.springframework.web.bind.annotation.*;
 
+@lombok.extern.slf4j.Slf4j
 @RestController
 public class PaymentController {
     private final PaymentService service;
@@ -14,7 +15,9 @@ public class PaymentController {
 
     @PostMapping("/checkout")
     public Payment record(@RequestBody Payment payment) {
-        return service.record(payment);
+        var result = service.record(payment);
+        log.info("Payment confirmed orderId={}", result.orderId());
+        return result;
     }
 
     @GetMapping("/payment/{orderId}")

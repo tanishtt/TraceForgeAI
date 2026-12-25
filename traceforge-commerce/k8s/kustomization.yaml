@@ -7,13 +7,33 @@ resources:
   - inventory-service.yaml
   - payment-service.yaml
   - order-service.yaml
+  - monitoring.yaml
 configMapGenerator:
+  - name: telemetry-prometheus
+    files:
+      - observability/prometheus.yml
+  - name: telemetry-tempo
+    files:
+      - observability/tempo.yml
+  - name: telemetry-otel-collector
+    files:
+      - observability/collector.yml
+  - name: telemetry-grafana
+    files:
+      - observability/datasources.yml
+      - observability/dashboards.yml
+      - observability/checkout.json
   - name: database-init
     files:
       - init.sql
   - name: commerce-runtime
     literals:
       - SPRING_PROFILES_ACTIVE=container
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_METRICS_EXPORTER=none
+      - OTEL_LOGS_EXPORTER=otlp
+      - OTEL_TRACES_EXPORTER=otlp
       - JAVA_TOOL_OPTIONS=-Xmx160m -XX:ActiveProcessorCount=2
 secretGenerator:
   - name: database-login

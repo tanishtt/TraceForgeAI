@@ -6,6 +6,7 @@ import com.tanishmohanta.inventory_service.entity.Reservation;
 import com.tanishmohanta.inventory_service.service.InventoryService;
 import org.springframework.web.bind.annotation.*;
 
+@lombok.extern.slf4j.Slf4j
 @RestController
 public class InventoryController {
     private final InventoryService service;
@@ -26,6 +27,8 @@ public class InventoryController {
 
     @PostMapping("/checkout")
     public Reservation reserve(@RequestBody ReserveRequest request) {
-        return service.reserve(request);
+        var result = service.reserve(request);
+        log.info("Inventory confirmed orderId={}", result.orderId());
+        return result;
     }
 }
