@@ -1,0 +1,72 @@
+package com.tanishmohanta.order_service.service;
+
+import com.tanishmohanta.order_service.client.CheckoutClient;
+import com.tanishmohanta.order_service.dto.CheckoutRequest;
+import com.tanishmohanta.order_service.entity.Order;
+import com.tanishmohanta.order_service.repository.OrderRepository;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.server.ResponseStatusException;
+
+import static org.springframework.http.HttpStatus.*;
+
+@Service
+public class OrderService {
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
+    private final OrderRepository orders;
+    private final CheckoutClient client;
+
+    public OrderService(OrderRepository orders, CheckoutClient client) {
+        this.orders = orders;
+        this.client = client;
+    }
+
+    public Order find(String id) {
+        return orders.find(id).orElseThrow(() -> new ResponseStatusException(NOT_FOUND));
+    }
+
+    // Each write commits independently. Never hold a database transaction across an HTTP call.
+    public Order checkout(String key, CheckoutRequest request) {
+        if (key == null || !key.matches("[A-Za-z0-9_-]{1,80}") || request.sku() == null
+                || !request.sku().matches("[A-Za-z0-9_-]{1,80}") || request.quantity() <= 0)
+            throw new ResponseStatusException(BAD_REQUEST, "Invalid key, SKU or quantity");
+
+        String id = UUID.randomUUID().toString();
+        if (!orders.create(id, key, request)) {
+            Order first = orders.byKey(key);
+            if (!first.sku().equals(request.sku()) || first.quantity() != request.quantity())
+                throw new ResponseStatusException(CONFLICT, "Key already used for a different request");
+            return outcome(first);
+        }
+
+        boolean reserved = false;
+        try {
+            long price = client.reserve(id, request);
+            reserved = true;
+            long amount = Math.multiplyExact(price, request.quantity());
+            orders.reserve(id, amount);
+            client.pay(id, amount);
+            orders.status(id, "COMPLETED");
+        } catch (RuntimeException failure) {
+            if (!reserved && failure instanceof HttpClientErrorException.Conflict) {
+                orders.status(id, "REJECTED");
+            } else {
+                log.error("Reconcile order {}", id, failure);
+                orders.status(id, "REVIEW");
+            }
+        }
+        return outcome(find(id));
+    }
+
+    private Order outcome(Order order) {
+        return switch (order.status()) {
+            case "COMPLETED" -> order;
+            case "REJECTED" -> throw new ResponseStatusException(CONFLICT, "Stock unavailable for " + order.id());
+            case "REVIEW" -> throw new ResponseStatusException(BAD_GATEWAY, "Review order " + order.id());
+            default -> throw new ResponseStatusException(CONFLICT, "Checkout in progress for " + order.id());
+        };
+    }
+}
