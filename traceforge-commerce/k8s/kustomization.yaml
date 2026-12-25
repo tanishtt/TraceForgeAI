@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: m-commerce
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - inventory-service.yaml
+  - payment-service.yaml
+  - order-service.yaml
+configMapGenerator:
+  - name: database-init
+    files:
+      - init.sql
+  - name: commerce-runtime
+    literals:
+      - SPRING_PROFILES_ACTIVE=container
+      - JAVA_TOOL_OPTIONS=-Xmx160m -XX:ActiveProcessorCount=2
+secretGenerator:
+  - name: database-login
+    envs:
+      - db.env

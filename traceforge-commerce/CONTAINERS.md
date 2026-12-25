@@ -1,0 +1,86 @@
+# Docker and Kubernetes
+
+Run commands from **D:\M-TraceForgeAI\traceforge-commerce** in PowerShell 7. Use one runtime at a time on loopback ports 8281–8283. IntelliJ, Compose and Kubernetes use separate databases. Starting one does not migrate data from another.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    C[Client] -->|8281| O[order-service]
+    C -->|8283| I[inventory-service]
+    C -->|8282| P[payment-service]
+    O -->|HTTP 8080| I
+    O -->|HTTP 8080| P
+    O -->|orderdb| DB[(PostgreSQL 16)]
+    I -->|inventorydb| DB
+    P -->|paymentdb| DB
+    DB --> V[Persistent volume]
+```
+
+Each service has its own Dockerfile. The Maven build runs on the host. The image contains the executable JAR and Java 21 runtime and runs as UID 10001. The container profile binds to port 8080. Compose DNS and Kubernetes Services provide the same hostnames. PostgreSQL stays internal.
+
+## Build and verify with Docker Compose
+
+Install JDK 21 or newer, Maven 3.9, Docker Desktop in Linux mode, kubectl and kind. A fresh checkout needs an ignored **k8s/db.env**. It already exists on the original workstation. Create it only if missing. Use two lines, POSTGRES_USER=commerce and POSTGRES_PASSWORD followed by an equals sign and a unique local password. A random hexadecimal value avoids escaping differences between Compose and Kustomize.
+
+```powershell
+if (!(Test-Path k8s/db.env)) {
+    $password = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+    @('POSTGRES_USER=commerce', "POSTGRES_PASSWORD=$password") | Set-Content -Encoding utf8NoBOM k8s/db.env
+    Remove-Variable password
+}
+mvn clean verify
+docker compose up -d --build --wait --wait-timeout 160
+docker compose ps
+mvn -pl order-service test "-Dcommerce.live=true" "-Dtest=CheckoutLiveTest"
+docker compose down
+```
+
+Compose keeps its named volume on shutdown. The PostgreSQL image runs k8s/init.sql only on an empty data directory. Each application initializes its own tables. Changing the password file alone will not rotate a database password on an existing volume. Keep db.env and the kubeconfig private. Local IntelliJ launches still use db-local.properties.
+
+## Deploy to kind
+
+This project uses the local **traceforge** cluster in the dedicated **m-commerce** namespace. The following commands scope kubectl to a local kubeconfig and explicit context. If the cluster already exists, they reuse it.
+
+```powershell
+New-Item -ItemType Directory -Force .kube | Out-Null
+$env:KUBECONFIG = "$PWD\.kube\config"
+if (@(kind get clusters) -notcontains 'traceforge') {
+    kind create cluster --name traceforge --image kindest/node:v1.34.3 --kubeconfig $env:KUBECONFIG
+}
+kind get kubeconfig --name traceforge | Set-Content -Encoding utf8NoBOM .kube/config
+$k = @('--context=kind-traceforge','-n','m-commerce')
+kind load docker-image m-traceforge/inventory-service:v1 m-traceforge/payment-service:v1 m-traceforge/order-service:v1 postgres:16-alpine --name traceforge
+kubectl @k apply -k k8s
+foreach ($name in 'postgres','inventory-service','payment-service','order-service') {
+    kubectl @k rollout status deployment/$name --timeout=210s
+}
+kubectl @k get pods,services,pvc
+```
+
+The cluster needs a default storage class. Kustomize creates the namespace, a Secret from db.env, ConfigMaps for JVM settings and database initialization, four internal Services, four Deployments and a 1 GiB database claim. The apps explicitly use locally loaded images. No registry login is needed. Only load trusted images into this cluster.
+
+### Access and test
+
+The local deployment already has port forwards. If you restart Docker or replace an app pod, reopen its port forward. Run each command in a separate terminal from the commerce directory. Stop a foreground forward with Ctrl+C.
+
+```powershell
+kubectl --kubeconfig=.kube/config --context=kind-traceforge -n m-commerce port-forward service/order-service 8281:8080
+kubectl --kubeconfig=.kube/config --context=kind-traceforge -n m-commerce port-forward service/payment-service 8282:8080
+kubectl --kubeconfig=.kube/config --context=kind-traceforge -n m-commerce port-forward service/inventory-service 8283:8080
+```
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8281/actuator/health/readiness
+mvn -pl order-service test "-Dcommerce.live=true" "-Dtest=CheckoutLiveTest"
+```
+
+The test writes a new SKU and real orders. It verifies a 700-cent payment, request replay, conflicting quantities, invalid input and two buyers competing for one unit. Check all application logs with `kubectl @k logs deployment/order-service --tail=50` and substitute the other deployment names as needed.
+
+### Deployment behavior
+
+- The init container waits for the PostgreSQL Service. The startup probe allows up to three minutes for the Spring context. Readiness checks the connection to the application's database. Liveness checks the JVM application state independently so a database outage does not trigger mass restarts.
+- Each app requests 100 millicores and 192 MiB and has a limit of one CPU and 384 MiB. Rolling updates keep the existing pod available until the replacement is ready. Port forwards are tied to a single pod and may disconnect during updates.
+- After editing code, run `mvn clean verify`, then `docker compose build`, repeat the kind image load, and run `kubectl @k rollout restart deployment/order-service` for each changed service. New image tags per release are preferable when keeping rollback history. For a new tag, update Compose and the corresponding manifest and load the same tag into kind.
+- PostgreSQL uses one replica and the Recreate strategy to prevent concurrent writers to its volume. Replacing the pod interrupts database access briefly. Local storage survives pod replacement but does not protect against deleting the cluster or namespace. This is a development deployment with one shared database account.
+- To pause the apps and release their forwarded ports without deleting data, run `kubectl @k scale deployment/order-service deployment/payment-service deployment/inventory-service --replicas=0`. Reapply the manifests to restore one replica per service. Reopen the port forwards afterward.
