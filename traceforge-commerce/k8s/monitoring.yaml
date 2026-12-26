@@ -36,6 +36,7 @@ spec:
             tcpSocket: {port: 9090}
             periodSeconds: 5
           volumeMounts:
+            - {name: settings, mountPath: /etc/commerce/alerts.yml, subPath: alerts.yml, readOnly: true}
             - {name: settings, mountPath: /etc/commerce/prometheus.yml, subPath: prometheus.yml, readOnly: true}
       volumes:
         - name: settings

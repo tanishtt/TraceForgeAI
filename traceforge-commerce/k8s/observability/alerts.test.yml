@@ -1,0 +1,81 @@
+rule_files: [alerts.yml]
+evaluation_interval: 5s
+tests:
+  - name: sustained signals cross all five thresholds
+    interval: 5s
+    input_series:
+      - series: 'up{job="commerce",instance="order-service:8080"}'
+        values: '0x30'
+      - series: 'http_server_requests_seconds_count{application="order-service",job="commerce",uri="/checkout",status="502"}'
+        values: '0+1x30'
+      - series: 'http_server_requests_seconds_count{application="order-service",job="commerce",uri="/checkout",status="200"}'
+        values: '0+9x30'
+      - series: 'http_server_requests_seconds_bucket{application="order-service",job="commerce",uri="/checkout",le="1"}'
+        values: '0+10x30'
+      - series: 'http_server_requests_seconds_bucket{application="order-service",job="commerce",uri="/checkout",le="+Inf"}'
+        values: '0+10x30'
+      - series: 'hikaricp_connections_pending{job="commerce",application="order-service"}'
+        values: '2x30'
+      - series: 'jvm_memory_used_bytes{job="commerce",application="order-service",area="heap"}'
+        values: '90x30'
+      - series: 'jvm_memory_max_bytes{job="commerce",application="order-service",area="heap"}'
+        values: '100x30'
+    alert_rule_test:
+      - alertname: CheckoutErrors
+        eval_time: 15s
+        exp_alerts: []
+      - alertname: CheckoutErrors
+        eval_time: 130s
+        exp_alerts:
+          - exp_labels:
+              application: order-service
+              severity: critical
+            exp_annotations:
+              summary: 'order-service checkout 5xx ratio exceeds 5% over one minute'
+      - alertname: CheckoutLatency
+        eval_time: 130s
+        exp_alerts:
+          - exp_labels:
+              application: order-service
+              severity: warning
+            exp_annotations:
+              summary: 'order-service checkout p99 exceeds 500 ms'
+      - alertname: ServiceUnavailable
+        eval_time: 130s
+        exp_alerts:
+          - exp_labels:
+              application: order-service
+              severity: critical
+              job: commerce
+              instance: order-service:8080
+            exp_annotations:
+              summary: 'Prometheus cannot scrape order-service'
+      - alertname: DatabasePoolWaiting
+        eval_time: 130s
+        exp_alerts:
+          - exp_labels:
+              application: order-service
+              severity: warning
+            exp_annotations:
+              summary: 'order-service has sustained JDBC connection waits'
+      - alertname: HighHeapUsage
+        eval_time: 130s
+        exp_alerts:
+          - exp_labels:
+              application: order-service
+              severity: warning
+            exp_annotations:
+              summary: 'order-service JVM heap usage exceeds 85%'
+  - name: client errors alone and exactly five percent server errors do not fire
+    interval: 5s
+    input_series:
+      - series: 'http_server_requests_seconds_count{application="inventory-service",job="commerce",uri="/checkout",status="409"}'
+        values: '0+1x30'
+      - series: 'http_server_requests_seconds_count{application="order-service",job="commerce",uri="/checkout",status="500"}'
+        values: '0+1x30'
+      - series: 'http_server_requests_seconds_count{application="order-service",job="commerce",uri="/checkout",status="200"}'
+        values: '0+19x30'
+    alert_rule_test:
+      - alertname: CheckoutErrors
+        eval_time: 130s
+        exp_alerts: []

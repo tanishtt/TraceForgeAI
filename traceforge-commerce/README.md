@@ -6,6 +6,8 @@ Three Spring Boot 4.2.1 applications use Java 21, Spring JDBC and PostgreSQL. Op
 
 [Observability and trace verification](OBSERVABILITY.md) covers metrics, logs, traces and the Grafana dashboard.
 
+[Automated alert detection](ALERTING.md) covers PromQL, Alertmanager, webhook delivery and a reproducible local outage drill.
+
 ## Run locally
 
 1. Create the databases below in PostgreSQL on localhost port 5432. Use separate statements outside a transaction. Give your application user permission to create tables in the public schema of each database. If these names are already in use, choose empty databases and change each service's src/main/resources/application.properties URL.

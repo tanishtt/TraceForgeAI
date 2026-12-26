@@ -2,7 +2,7 @@
 
 Run commands from **D:\M-TraceForgeAI\traceforge-commerce** in PowerShell 7. Use one runtime at a time on loopback ports 8281–8283. IntelliJ, Compose and Kubernetes use separate databases. Starting one does not migrate data from another.
 
-The five telemetry services run alongside commerce. See [observability](OBSERVABILITY.md) for their ports and tests.
+Five telemetry services, Alertmanager and a Spring webhook receiver run alongside commerce. See [alerting](ALERTING.md) for the webhook and drill. See [observability](OBSERVABILITY.md) for their ports and tests.
 
 ## Architecture
 
@@ -31,6 +31,10 @@ if (!(Test-Path k8s/db.env)) {
     @('POSTGRES_USER=commerce', "POSTGRES_PASSWORD=$password") | Set-Content -Encoding utf8NoBOM k8s/db.env
     Remove-Variable password
 }
+if (!(Test-Path k8s/alert-token)) {
+    [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)) | Set-Content -NoNewline -Encoding utf8NoBOM k8s/alert-token
+}
+mvn -f ../traceforge-ai clean verify
 mvn clean verify
 docker compose up -d --build --wait --wait-timeout 160
 docker compose ps
@@ -54,19 +58,19 @@ kind get kubeconfig --name traceforge | Set-Content -Encoding utf8NoBOM .kube/co
 $k = @('--context=kind-traceforge','-n','m-commerce')
 $env:TEMP = "$PWD\.kube"
 $env:TMP = $env:TEMP
-kind load docker-image m-traceforge/inventory-service:v2 m-traceforge/payment-service:v2 m-traceforge/order-service:v2 postgres:16-alpine --name traceforge
-foreach ($image in "prom/prometheus:v3.2.1 grafana/loki:3.4.2 grafana/tempo:2.7.2 otel/opentelemetry-collector-contrib:0.128.0 grafana/grafana:11.6.1".Split(" ")) {
+kind load docker-image m-traceforge/inventory-service:v2 m-traceforge/payment-service:v2 m-traceforge/order-service:v2 postgres:16-alpine m-traceforge/alert-receiver:v1 --name traceforge
+foreach ($image in "prom/prometheus:v3.2.1 grafana/loki:3.4.2 grafana/tempo:2.7.2 otel/opentelemetry-collector-contrib:0.128.0 grafana/grafana:11.6.1 prom/alertmanager:v0.28.1".Split(" ")) {
     docker pull $image
     kind load docker-image $image --name traceforge
 }
 kubectl @k apply -k k8s
-foreach ($name in 'postgres','inventory-service','payment-service','order-service','otel-collector','loki','tempo','prometheus','grafana') {
+foreach ($name in 'postgres','inventory-service','payment-service','order-service','otel-collector','loki','tempo','prometheus','grafana','alertmanager','alert-receiver') {
     kubectl @k rollout status deployment/$name --timeout=210s
 }
 kubectl @k get pods,services,pvc
 ```
 
-The cluster needs a default storage class. Kustomize creates the namespace, a Secret from db.env, ConfigMaps for JVM settings and database initialization, nine internal Services, nine Deployments and a 1 GiB database claim. The apps explicitly use locally loaded images. No registry login is needed. Only load trusted images into this cluster.
+The cluster needs a default storage class. Kustomize creates the namespace, Secrets from db.env and alert-token, ConfigMaps for JVM settings and database initialization, eleven internal Services, eleven Deployments and a 1 GiB database claim. The apps explicitly use locally loaded images. No registry login is needed. Only load trusted images into this cluster.
 
 ### Access and test
 

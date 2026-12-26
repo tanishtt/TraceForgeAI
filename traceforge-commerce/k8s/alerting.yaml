@@ -1,0 +1,83 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager
+spec:
+  selector: {app: alertmanager}
+  ports:
+    - port: 9093
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alertmanager
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: alertmanager}
+  template:
+    metadata:
+      labels: {app: alertmanager}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: alertmanager
+          image: prom/alertmanager:v0.28.1
+          imagePullPolicy: IfNotPresent
+          args: ["--config.file=/etc/commerce/alertmanager.yml","--storage.path=/alertmanager","--cluster.listen-address="]
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: "1", memory: 192Mi}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: 9093}
+            periodSeconds: 5
+          volumeMounts:
+            - {name: token, mountPath: /run/secrets, readOnly: true}
+            - {name: config, mountPath: /etc/commerce, readOnly: true}
+      volumes:
+        - name: token
+          secret: {secretName: alert-auth}
+        - name: config
+          configMap: {name: alert-settings}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alert-receiver
+spec:
+  selector: {app: alert-receiver}
+  ports:
+    - port: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alert-receiver
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: alert-receiver}
+  template:
+    metadata:
+      labels: {app: alert-receiver}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: alert-receiver
+          image: m-traceforge/alert-receiver:v1
+          imagePullPolicy: Never
+          env:
+            - name: SPRING_CONFIG_IMPORT
+              value: configtree:/run/secrets/
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: "1", memory: 384Mi}
+          readinessProbe:
+            httpGet: {path: /actuator/health, port: 8080}
+            periodSeconds: 5
+          volumeMounts:
+            - {name: token, mountPath: /run/secrets, readOnly: true}
+      volumes:
+        - name: token
+          secret: {secretName: alert-auth}

@@ -22,12 +22,30 @@ x-app: &app
     start_period: 30s
 
 services:
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    command: ["--config.file=/etc/commerce/alertmanager.yml","--storage.path=/alertmanager","--cluster.listen-address="]
+    ports: ["127.0.0.1:9393:9093"]
+    volumes:
+      - ./k8s/alert-token:/run/secrets/alerts.token:ro
+      - ./k8s/observability/alertmanager.yml:/etc/commerce/alertmanager.yml:ro
+
+  alert-receiver:
+    image: m-traceforge/alert-receiver:v1
+    build: ../traceforge-ai
+    environment:
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+    ports: ["127.0.0.1:8380:8080"]
+    volumes:
+      - ./k8s/alert-token:/run/secrets/alerts.token:ro
+
   prometheus:
     image: prom/prometheus:v3.2.1
     mem_limit: 384m
     ports: ["127.0.0.1:9390:9090"]
     command: ["--config.file=/etc/commerce/prometheus.yml","--storage.tsdb.retention.time=24h"]
     volumes:
+      - ./k8s/observability/alerts.yml:/etc/commerce/alerts.yml:ro
       - ./k8s/observability/prometheus.yml:/etc/commerce/prometheus.yml:ro
 
   loki:

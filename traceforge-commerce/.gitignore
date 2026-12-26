@@ -2,3 +2,4 @@
 /target/
 /k8s/db.env
 /.kube/
+/k8s/alert-token

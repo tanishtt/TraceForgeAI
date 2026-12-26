@@ -8,9 +8,14 @@ resources:
   - payment-service.yaml
   - order-service.yaml
   - monitoring.yaml
+  - alerting.yaml
 configMapGenerator:
+  - name: alert-settings
+    files:
+      - observability/alertmanager.yml
   - name: telemetry-prometheus
     files:
+      - observability/alerts.yml
       - observability/prometheus.yml
   - name: telemetry-tempo
     files:
@@ -36,6 +41,9 @@ configMapGenerator:
       - OTEL_TRACES_EXPORTER=otlp
       - JAVA_TOOL_OPTIONS=-Xmx160m -XX:ActiveProcessorCount=2
 secretGenerator:
+  - name: alert-auth
+    files:
+      - alerts.token=alert-token
   - name: database-login
     envs:
       - db.env

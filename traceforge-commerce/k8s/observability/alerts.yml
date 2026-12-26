@@ -1,0 +1,42 @@
+groups:
+  - name: commerce
+    interval: 5s
+    rules:
+      - alert: CheckoutErrors
+        expr: |
+          sum by (application) (increase(http_server_requests_seconds_count{job="commerce",uri="/checkout",status=~"5.."}[1m]))
+          / sum by (application) (increase(http_server_requests_seconds_count{job="commerce",uri="/checkout"}[1m])) > 0.05
+        for: 15s
+        labels: {severity: critical}
+        annotations:
+          summary: '{{ $labels.application }} checkout 5xx ratio exceeds 5% over one minute'
+      - alert: CheckoutLatency
+        expr: |
+          histogram_quantile(0.99, sum by (application, le)
+            (rate(http_server_requests_seconds_bucket{job="commerce",uri="/checkout"}[2m]))) > 0.5
+          and on (application)
+          sum by (application) (increase(http_server_requests_seconds_count{job="commerce",uri="/checkout"}[2m])) >= 20
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: '{{ $labels.application }} checkout p99 exceeds 500 ms'
+      - alert: ServiceUnavailable
+        expr: label_replace(up{job="commerce"} == 0, "application", "$1", "instance", "([^:]+):.*")
+        for: 20s
+        labels: {severity: critical}
+        annotations:
+          summary: 'Prometheus cannot scrape {{ $labels.application }}'
+      - alert: DatabasePoolWaiting
+        expr: max by (application) (hikaricp_connections_pending{job="commerce"}) > 0
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: '{{ $labels.application }} has sustained JDBC connection waits'
+      - alert: HighHeapUsage
+        expr: |
+          sum by (application) (jvm_memory_used_bytes{job="commerce",area="heap"})
+          / sum by (application) (jvm_memory_max_bytes{job="commerce",area="heap"} > 0) > 0.85
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: '{{ $labels.application }} JVM heap usage exceeds 85%'
