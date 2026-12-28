@@ -5,6 +5,7 @@ import com.tanishmohanta.order_service.dto.CheckoutRequest;
 import com.tanishmohanta.order_service.entity.Order;
 import com.tanishmohanta.order_service.repository.OrderRepository;
 import java.util.UUID;
+import com.tanishmohanta.order_service.dto.OrderDto;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,19 +29,19 @@ public class OrderService {
         this.client = client;
     }
 
-    public Order find(String id) {
-        return orders.find(id).orElseThrow(() -> new ResponseStatusException(NOT_FOUND));
+    public OrderDto find(String id) {
+        return orders.findById(id).map(this::response).orElseThrow(() -> new ResponseStatusException(NOT_FOUND));
     }
 
     // Each write commits independently. Never hold a database transaction across an HTTP call.
-    public Order checkout(String key, CheckoutRequest request) {
+    public OrderDto checkout(String key, CheckoutRequest request) {
         if (key == null || !key.matches("[A-Za-z0-9_-]{1,80}") || request.sku() == null
                 || !request.sku().matches("[A-Za-z0-9_-]{1,80}") || request.quantity() <= 0)
             throw new ResponseStatusException(BAD_REQUEST, "Invalid key, SKU or quantity");
 
         String id = UUID.randomUUID().toString();
-        if (!orders.create(id, key, request)) {
-            Order first = orders.byKey(key);
+        if (orders.create(id, key, request.sku(), request.quantity()) == 0) {
+            OrderDto first = orders.findByRequestKey(key).map(this::response).orElseThrow();
             if (!first.sku().equals(request.sku()) || first.quantity() != request.quantity())
                 throw new ResponseStatusException(CONFLICT, "Key already used for a different request");
             return outcome(first);
@@ -56,7 +57,7 @@ public class OrderService {
             finish(id, "COMPLETED");
         } catch (RuntimeException failure) {
             if (!reserved && failure instanceof HttpClientErrorException.Conflict) {
-                finish(id, "REJECTED");
+                finish(id, "REJECTED"); //downstream service rejected the reservation or payment
             } else {
                 log.error("Reconcile order {}", id, failure);
                 finish(id, "REVIEW");
@@ -71,7 +72,11 @@ public class OrderService {
         log.info("Checkout finished orderId={} status={}", id, status);
     }
 
-    private Order outcome(Order order) {
+    private OrderDto response(Order row) {
+        return new OrderDto(row.getId(), row.getSku(), row.getQuantity(), row.getAmountCents(), row.getStatus());
+    }
+
+    private OrderDto outcome(OrderDto order) {
         return switch (order.status()) {
             case "COMPLETED" -> order;
             case "REJECTED" -> throw new ResponseStatusException(CONFLICT, "Stock unavailable for " + order.id());

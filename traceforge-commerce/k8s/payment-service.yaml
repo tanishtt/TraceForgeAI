@@ -44,7 +44,7 @@ spec:
             limits: {cpu: 100m, memory: 48Mi}
       containers:
         - name: payment-service
-          image: m-traceforge/payment-service:v2
+          image: m-traceforge/payment-service:v3
           imagePullPolicy: Never
           ports:
             - name: http

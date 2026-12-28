@@ -1,6 +1,6 @@
 # TraceForge Commerce
 
-Three Spring Boot 4.2.1 applications use Java 21, Spring JDBC and PostgreSQL. Open the aggregator pom.xml in IntelliJ, or use each existing service project independently.
+Three Spring Boot 4.2.1 applications use Java 21, Spring Data JPA (Hibernate) and PostgreSQL. Open the aggregator pom.xml in IntelliJ, or use each existing service project independently.
 
 [Docker Compose and Kubernetes setup](CONTAINERS.md) includes local image builds, deployment, health checks and the checkout test.
 
@@ -16,6 +16,7 @@ Three Spring Boot 4.2.1 applications use Java 21, Spring JDBC and PostgreSQL. Op
 CREATE DATABASE inventorydb;
 CREATE DATABASE paymentdb;
 CREATE DATABASE orderdb;
+CREATE DATABASE alertdb; -- Only needed for the Phase 4 webhook receiver
 ~~~
 
 2. Enter your PostgreSQL login in db-local.properties beside this README. The file is ignored and stays outside the JARs. Create it if missing.
@@ -32,6 +33,8 @@ spring.datasource.password=
 mvn clean verify
 mvn -pl order-service test "-Dcommerce.live=true" "-Dtest=CheckoutLiveTest"
 ~~~
+
+Run `mvn -f ../traceforge-ai/pom.xml verify` for the receiver tests with H2. Use the [live outage drill](ALERTING.md) to check delivery with PostgreSQL.
 
 ## Follow one checkout
 
@@ -65,7 +68,9 @@ Expect COMPLETED, a total of 700 cents and three units left. Repeat only the ord
 
 ## Read the code bottom up
 
-- Start with inventory's schema, entity, repository, service and controller. A transaction serializes reservations by order ID. A conditional stock update prevents overselling across competing orders. The reservation stores the price at checkout.
+Each repository extends `JpaRepository`. Controllers return DTOs. Hibernate validates the tables initialized by `schema.sql`. PostgreSQL-specific repository queries handle atomic inserts with `ON CONFLICT` and the transaction lock for concurrent reservation retries.
+
+- Start with inventory's schema, entity, repository, service and controller. A transaction serializes reservations by order ID. A pessimistic write lock protects the stock row while the service checks availability and decrements the managed entity. Hibernate flushes the change in the same transaction as the reservation. The reservation stores the price at checkout.
 - Payment stores one ledger row per order. Identical requests are safe to repeat. Different amounts for the same order return 409. No external payment provider is involved.
 - Order saves PENDING with a unique request key, calls inventory through CheckoutClient, saves RESERVED with the computed amount, calls payment and commits COMPLETED. Each write commits separately to avoid holding a database transaction over HTTP.
 - Insufficient stock results in REJECTED. An uncertain remote failure results in REVIEW and HTTP 502. Check the payment and reservation before intervening. A process crash can leave PENDING or RESERVED. Automatic compensation and reconciliation are outside this build.

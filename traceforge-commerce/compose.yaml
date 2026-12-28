@@ -31,9 +31,14 @@ services:
       - ./k8s/observability/alertmanager.yml:/etc/commerce/alertmanager.yml:ro
 
   alert-receiver:
-    image: m-traceforge/alert-receiver:v1
+    image: m-traceforge/alert-receiver:v2
     build: ../traceforge-ai
+    env_file: ./k8s/db.env
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment:
+      SPRING_PROFILES_ACTIVE: container
       SPRING_CONFIG_IMPORT: configtree:/run/secrets/
     ports: ["127.0.0.1:8380:8080"]
     volumes:
@@ -100,19 +105,19 @@ services:
   order-service:
     <<: *app
     build: ./order-service
-    image: m-traceforge/order-service:v2
+    image: m-traceforge/order-service:v3
     ports: ["127.0.0.1:8281:8080"]
 
   payment-service:
     <<: *app
     build: ./payment-service
-    image: m-traceforge/payment-service:v2
+    image: m-traceforge/payment-service:v3
     ports: ["127.0.0.1:8282:8080"]
 
   inventory-service:
     <<: *app
     build: ./inventory-service
-    image: m-traceforge/inventory-service:v2
+    image: m-traceforge/inventory-service:v3
     ports: ["127.0.0.1:8283:8080"]
 
 volumes:

@@ -1,24 +1,15 @@
 package com.tanishmohanta.payment_service.repository;
 
 import com.tanishmohanta.payment_service.entity.Payment;
-import java.util.Optional;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
 
-@Repository
-public class PaymentRepository {
-    private final JdbcClient db;
-
-    public PaymentRepository(JdbcClient db) {
-        this.db = db;
-    }
-
-    public void insertOnce(Payment payment) {
-        db.sql("INSERT INTO payments (order_id, amount_cents) VALUES (?, ?) ON CONFLICT (order_id) DO NOTHING")
-                .params(payment.orderId(), payment.amountCents()).update();
-    }
-
-    public Optional<Payment> find(String id) {
-        return db.sql("SELECT * FROM payments WHERE order_id = ?").param(id).query(Payment.class).optional();
-    }
+public interface PaymentRepository extends JpaRepository<Payment, String> {
+    @Modifying
+    @Query(value = """
+            INSERT INTO payments (order_id, amount_cents) VALUES (:orderId, :amount)
+            ON CONFLICT (order_id) DO NOTHING
+            """, nativeQuery = true)
+    void insertOnce(String orderId, long amount);
 }

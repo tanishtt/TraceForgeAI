@@ -16,10 +16,18 @@ flowchart LR
     O -->|orderdb| DB[(PostgreSQL 16)]
     I -->|inventorydb| DB
     P -->|paymentdb| DB
+    R[alert-receiver] -->|alertdb| DB
     DB --> V[Persistent volume]
 ```
 
 Each service has its own Dockerfile. The Maven build runs on the host. The image contains the executable JAR, OpenTelemetry agent and Java 21 runtime and runs as UID 10001. The container profile binds to port 8080. Compose DNS and Kubernetes Services provide the same hostnames. PostgreSQL stays internal.
+
+## Upgrading an existing PostgreSQL volume
+
+New volumes initialize all four databases automatically. For an older volume missing `alertdb`, run only the command for your active runtime once before upgrading the receiver. Keep the existing volume and commerce tables.
+
+- Compose uses `docker compose exec postgres createdb -U commerce alertdb`.
+- Kubernetes uses `kubectl --kubeconfig=.kube/config --context=kind-traceforge -n m-commerce exec deployment/postgres -- createdb -U commerce alertdb`.
 
 ## Build and verify with Docker Compose
 
@@ -58,7 +66,7 @@ kind get kubeconfig --name traceforge | Set-Content -Encoding utf8NoBOM .kube/co
 $k = @('--context=kind-traceforge','-n','m-commerce')
 $env:TEMP = "$PWD\.kube"
 $env:TMP = $env:TEMP
-kind load docker-image m-traceforge/inventory-service:v2 m-traceforge/payment-service:v2 m-traceforge/order-service:v2 postgres:16-alpine m-traceforge/alert-receiver:v1 --name traceforge
+kind load docker-image m-traceforge/inventory-service:v3 m-traceforge/payment-service:v3 m-traceforge/order-service:v3 postgres:16-alpine m-traceforge/alert-receiver:v2 --name traceforge
 foreach ($image in "prom/prometheus:v3.2.1 grafana/loki:3.4.2 grafana/tempo:2.7.2 otel/opentelemetry-collector-contrib:0.128.0 grafana/grafana:11.6.1 prom/alertmanager:v0.28.1".Split(" ")) {
     docker pull $image
     kind load docker-image $image --name traceforge

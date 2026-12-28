@@ -65,9 +65,14 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: alert-receiver
-          image: m-traceforge/alert-receiver:v1
+          image: m-traceforge/alert-receiver:v2
           imagePullPolicy: Never
+          envFrom:
+            - secretRef:
+                name: database-login
           env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: container
             - name: SPRING_CONFIG_IMPORT
               value: configtree:/run/secrets/
           resources:

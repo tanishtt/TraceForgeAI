@@ -1,7 +1,7 @@
 package com.tanishmohanta.order_service.controller;
 
 import com.tanishmohanta.order_service.dto.CheckoutRequest;
-import com.tanishmohanta.order_service.entity.Order;
+import com.tanishmohanta.order_service.dto.OrderDto;
 import com.tanishmohanta.order_service.service.OrderService;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,12 +14,12 @@ public class OrderController {
     }
 
     @PostMapping("/checkout")
-    public Order checkout(@RequestHeader("Idempotency-Key") String key, @RequestBody CheckoutRequest request) {
+    public OrderDto checkout(@RequestHeader("Idempotency-Key") String key, @RequestBody CheckoutRequest request) {
         return service.checkout(key, request);
     }
 
     @GetMapping("/order/{id}")
-    public Order find(@PathVariable String id) {
+    public OrderDto find(@PathVariable String id) {
         return service.find(id);
     }
 }

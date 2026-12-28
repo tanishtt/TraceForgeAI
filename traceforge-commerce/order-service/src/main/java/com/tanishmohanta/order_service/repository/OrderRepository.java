@@ -1,40 +1,31 @@
 package com.tanishmohanta.order_service.repository;
 
-import com.tanishmohanta.order_service.dto.CheckoutRequest;
 import com.tanishmohanta.order_service.entity.Order;
 import java.util.Optional;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 
-@Repository
-public class OrderRepository {
-    private final JdbcClient db;
+public interface OrderRepository extends JpaRepository<Order, String> {
+    Optional<Order> findByRequestKey(String requestKey);
 
-    public OrderRepository(JdbcClient db) {
-        this.db = db;
-    }
-
-    public boolean create(String id, String key, CheckoutRequest request) {
-        return db.sql("""
-            INSERT INTO orders (id, request_key, sku, quantity, status) VALUES (?, ?, ?, ?, 'PENDING')
+    @Transactional
+    @Modifying
+    @Query(value = """
+            INSERT INTO orders (id, request_key, sku, quantity, status)
+            VALUES (:id, :key, :sku, :quantity, 'PENDING')
             ON CONFLICT (request_key) DO NOTHING
-            """).params(id, key, request.sku(), request.quantity()).update() == 1;
-    }
+            """, nativeQuery = true)
+    int create(String id, String key, String sku, int quantity);
 
-    public Order byKey(String key) {
-        return db.sql("SELECT * FROM orders WHERE request_key = ?").param(key).query(Order.class).single();
-    }
+    @Transactional
+    @Modifying
+    @Query("update PurchaseOrder o set o.amountCents = :amount, o.status = 'RESERVED' where o.id = :id")
+    void reserve(String id, long amount);
 
-    public Optional<Order> find(String id) {
-        return db.sql("SELECT * FROM orders WHERE id = ?").param(id).query(Order.class).optional();
-    }
-
-    public void reserve(String id, long amount) {
-        db.sql("UPDATE orders SET amount_cents = ?, status = 'RESERVED' WHERE id = ?")
-                .params(amount, id).update();
-    }
-
-    public void status(String id, String status) {
-        db.sql("UPDATE orders SET status = ? WHERE id = ?").params(status, id).update();
-    }
+    @Transactional
+    @Modifying
+    @Query("update PurchaseOrder o set o.status = :status where o.id = :id")
+    void status(String id, String status);
 }

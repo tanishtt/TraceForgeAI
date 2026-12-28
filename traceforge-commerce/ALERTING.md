@@ -42,7 +42,7 @@ Client errors such as 409 do not contribute to the server-error numerator. Low t
 
 [Alertmanager](k8s/observability/alertmanager.yml) groups by environment, application and alert name. It waits five seconds for the first group, checks changes every ten seconds and repeats ongoing notifications hourly. The receiver uses fingerprint and start time to distinguish episodes, ignores repeated deliveries and prevents late firing events from reopening resolved episodes. Mixed groups use each member's status.
 
-Kubernetes mounts an ignored random token from k8s/alert-token as a Secret. Compose mounts the same file. Alertmanager reads the bearer token from disk. Spring reads the config tree and rejects requests without valid authentication. Keep the local viewers private. The receiver stores the latest 200 episodes in memory and logs transitions. Restarts clear its inbox. A resolved alert means the rule cleared. A durable incident, its root cause and verified remediation are separate concerns.
+Kubernetes mounts an ignored random token from k8s/alert-token as a Secret. Compose mounts the same file. Alertmanager reads the bearer token from disk. Spring reads the config tree and rejects requests without valid authentication. Keep the local viewers private. The receiver persists episodes in the alert_episodes table in PostgreSQL (alertdb). The inbox returns the latest 200 across restarts. A unique fingerprint and start time pair identifies each episode, and JPA @Version detects concurrent updates. Older in-memory events cannot be recovered after a restart. A resolved alert means the rule cleared. A durable incident, its root cause and verified remediation are separate concerns.
 
 ## Repeat the local drill
 

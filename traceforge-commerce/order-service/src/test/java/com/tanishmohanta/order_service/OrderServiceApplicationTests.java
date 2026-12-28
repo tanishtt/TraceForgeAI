@@ -22,10 +22,10 @@ class OrderServiceApplicationTests {
     private final CheckoutRequest request = new CheckoutRequest("pen",2);
 
     @Test void timeoutAfterReservationRequiresReconciliation() {
-        when(db.create(anyString(),eq("key"),eq(request))).thenReturn(true);
+        when(db.create(anyString(),eq("key"),eq("pen"),eq(2))).thenReturn(1);
         when(client.reserve(anyString(),eq(request))).thenReturn(50L);
         doThrow(new ResourceAccessException("timeout")).when(client).pay(anyString(),eq(100L));
-        when(db.find(anyString())).thenReturn(Optional.of(new Order("id","pen",2,100,"REVIEW")));
+        when(db.findById(anyString())).thenReturn(Optional.of(new Order("id","key","pen",2,100,"REVIEW")));
         var error = assertThrows(ResponseStatusException.class, () -> service.checkout("key",request));
         assertEquals(502, error.getStatusCode().value());
         verify(db).status(anyString(),eq("REVIEW"));
@@ -33,9 +33,9 @@ class OrderServiceApplicationTests {
     }
 
     @Test void duplicateCheckoutSkipsRemoteCalls() {
-        var first = new Order("id","pen",2,100,"COMPLETED");
-        when(db.byKey("key")).thenReturn(first);
-        assertEquals(first,service.checkout("key",request));
+        var first = new Order("id","key","pen",2,100,"COMPLETED");
+        when(db.findByRequestKey("key")).thenReturn(Optional.of(first));
+        assertEquals(first.getId(),service.checkout("key",request).id());
         verifyNoInteractions(client);
         assertNull(meters.find("commerce.orders").counter());
     }

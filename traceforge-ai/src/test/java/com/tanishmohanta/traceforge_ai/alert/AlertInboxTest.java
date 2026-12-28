@@ -1,14 +1,19 @@
 package com.tanishmohanta.traceforge_ai.alert;
 
 import java.time.Instant;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
 
+@SpringBootTest
+@Transactional
 class AlertInboxTest {
-    private final AlertInbox inbox = new AlertInbox();
+    @Autowired AlertInbox inbox;
     private final Instant start = Instant.parse("2026-01-01T00:00:00Z");
 
     private AlertInbox.Alert alert(String status, Instant at) {

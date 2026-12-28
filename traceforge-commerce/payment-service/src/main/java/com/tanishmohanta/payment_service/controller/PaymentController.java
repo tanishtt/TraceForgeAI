@@ -1,6 +1,6 @@
 package com.tanishmohanta.payment_service.controller;
 
-import com.tanishmohanta.payment_service.entity.Payment;
+import com.tanishmohanta.payment_service.dto.PaymentDto;
 import com.tanishmohanta.payment_service.service.PaymentService;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,14 +14,14 @@ public class PaymentController {
     }
 
     @PostMapping("/checkout")
-    public Payment record(@RequestBody Payment payment) {
+    public PaymentDto record(@RequestBody PaymentDto payment) {
         var result = service.record(payment);
         log.info("Payment confirmed orderId={}", result.orderId());
         return result;
     }
 
     @GetMapping("/payment/{orderId}")
-    public Payment find(@PathVariable String orderId) {
+    public PaymentDto find(@PathVariable String orderId) {
         return service.find(orderId);
     }
 }

@@ -1,9 +1,12 @@
 package com.tanishmohanta.inventory_service.service;
 
+import com.tanishmohanta.inventory_service.dto.InventoryDto;
+import com.tanishmohanta.inventory_service.dto.ReservationDto;
 import com.tanishmohanta.inventory_service.dto.ReserveRequest;
-import com.tanishmohanta.inventory_service.entity.Inventory;
 import com.tanishmohanta.inventory_service.entity.Reservation;
 import com.tanishmohanta.inventory_service.repository.InventoryRepository;
+import com.tanishmohanta.inventory_service.repository.ReservationRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -11,48 +14,55 @@ import org.springframework.web.server.ResponseStatusException;
 import static org.springframework.http.HttpStatus.*;
 
 @Service
+@RequiredArgsConstructor
 public class InventoryService {
-    private final InventoryRepository repository;
-
-    public InventoryService(InventoryRepository repository) {
-        this.repository = repository;
-    }
+    private final InventoryRepository stock;
+    private final ReservationRepository reservations;
 
     private void validate(String value) {
         if (value == null || !value.matches("[A-Za-z0-9_-]{1,80}"))
             throw new ResponseStatusException(BAD_REQUEST, "Invalid SKU or order ID");
     }
 
-    public Inventory supply(Inventory item) {
+    @Transactional
+    public InventoryDto supply(InventoryDto item) {
         validate(item.sku());
         if (item.quantity() < 0 || item.priceCents() < 1 || item.priceCents() > 1_000_000_000L)
             throw new ResponseStatusException(BAD_REQUEST, "Invalid quantity or price");
-        repository.replace(item);
+        stock.replace(item.sku(), item.quantity(), item.priceCents());
         return item;
     }
 
-    public Inventory find(String sku) {
+    public InventoryDto find(String sku) {
         validate(sku);
-        return repository.find(sku).orElseThrow(() -> new ResponseStatusException(NOT_FOUND));
+        var item = stock.findById(sku).orElseThrow(() -> new ResponseStatusException(NOT_FOUND));
+        return new InventoryDto(item.getSku(), item.getQuantity(), item.getPriceCents());
     }
 
     @Transactional
-    public Reservation reserve(ReserveRequest request) {
+    public ReservationDto reserve(ReserveRequest request) {
         validate(request.orderId());
         validate(request.sku());
         if (request.quantity() <= 0) throw new ResponseStatusException(BAD_REQUEST);
-        repository.lockOrder(request.orderId());
-        var existing = repository.reservation(request.orderId());
+        reservations.lockOrder(request.orderId());//arbitrary advisory lock to serialize retries for the same order ID, even if no reservation row exists yet
+        var existing = reservations.findById(request.orderId());
         if (existing.isPresent()) {
             Reservation first = existing.get();
-            if (!first.sku().equals(request.sku()) || first.quantity() != request.quantity())
+            if (!first.getSku().equals(request.sku()) || first.getQuantity() != request.quantity())
                 throw new ResponseStatusException(CONFLICT, "Order already reserved with different details");
-            return first;
+            return response(first);
         }
-        long price = repository.decrement(request.sku(), request.quantity())
+
+        var item = stock.findLockedBySku(request.sku())
+                .filter(row -> row.getQuantity() >= request.quantity())
                 .orElseThrow(() -> new ResponseStatusException(CONFLICT, "Stock unavailable"));
-        var result = new Reservation(request.orderId(), request.sku(), request.quantity(), price);
-        repository.save(result);
-        return result;
+        // Hibernate flushes the locked stock change and the reservation in the same transaction.
+        item.deduct(request.quantity());
+        return response(reservations.save(new Reservation(request.orderId(), request.sku(),
+                request.quantity(), item.getPriceCents())));
+    }
+
+    private ReservationDto response(Reservation row) {
+        return new ReservationDto(row.getOrderId(), row.getSku(), row.getQuantity(), row.getPriceCents());
     }
 }

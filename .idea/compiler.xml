@@ -12,6 +12,7 @@
         <module name="inventory-service" />
         <module name="order-service" />
         <module name="payment-service" />
+        <module name="traceforge-ai" />
       </profile>
     </annotationProcessing>
   </component>
@@ -20,6 +21,7 @@
       <module name="inventory-service" options="-parameters" />
       <module name="order-service" options="-parameters" />
       <module name="payment-service" options="-parameters" />
+      <module name="traceforge-ai" options="-parameters" />
     </option>
   </component>
 </project>
