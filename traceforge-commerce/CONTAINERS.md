@@ -2,7 +2,7 @@
 
 Run commands from **D:\M-TraceForgeAI\traceforge-commerce** in PowerShell 7. Use one runtime at a time on loopback ports 8281–8283. IntelliJ, Compose and Kubernetes use separate databases. Starting one does not migrate data from another.
 
-Five telemetry services, Alertmanager and a Spring webhook receiver run alongside commerce. See [alerting](ALERTING.md) for the webhook and drill. See [observability](OBSERVABILITY.md) for their ports and tests.
+Five telemetry services, Alertmanager, Kafka and a Spring webhook receiver run alongside commerce. See [alerting](ALERTING.md) for the webhook and drill. See [observability](OBSERVABILITY.md) for their ports and tests.
 
 ## Architecture
 
@@ -17,6 +17,7 @@ flowchart LR
     I -->|inventorydb| DB
     P -->|paymentdb| DB
     R[alert-receiver] -->|alertdb| DB
+    R -->|incident events| K[Kafka]
     DB --> V[Persistent volume]
 ```
 
@@ -52,6 +53,18 @@ docker compose down
 
 Compose keeps its named volume on shutdown. The PostgreSQL image runs k8s/init.sql only on an empty data directory. Each application initializes its own tables. Changing the password file alone will not rotate a database password on an existing volume. Keep db.env and the kubeconfig private. Local IntelliJ launches still use db-local.properties.
 
+## Publish commerce releases to Docker Hub
+
+The three public repositories are tanishmohanta/traceforge-order, tanishmohanta/traceforge-inventory and tanishmohanta/traceforge-payment. To deploy the published release, skip this section. For new code, choose a fresh version tag in compose.yaml and the matching k8s/*-service.yaml files. Sign in to Docker Desktop with push access, then run from traceforge-commerce:
+
+~~~powershell
+mvn clean verify
+docker compose build order-service payment-service inventory-service
+docker compose push order-service payment-service inventory-service
+~~~
+
+Confirm each step succeeds before deploying. Keep credentials in external runtime files. Public images include the compiled JARs and packaged resources.
+
 ## Deploy to kind
 
 This project uses the local **traceforge** cluster in the dedicated **m-commerce** namespace. The following commands scope kubectl to a local kubeconfig and explicit context. If the cluster already exists, they reuse it.
@@ -66,19 +79,23 @@ kind get kubeconfig --name traceforge | Set-Content -Encoding utf8NoBOM .kube/co
 $k = @('--context=kind-traceforge','-n','m-commerce')
 $env:TEMP = "$PWD\.kube"
 $env:TMP = $env:TEMP
-kind load docker-image m-traceforge/inventory-service:v3 m-traceforge/payment-service:v3 m-traceforge/order-service:v3 postgres:16-alpine m-traceforge/alert-receiver:v2 --name traceforge
+mvn -f ../traceforge-ai clean verify
+docker compose build alert-receiver
+docker pull postgres:16-alpine
+docker pull apache/kafka:4.1.1
+kind load docker-image apache/kafka:4.1.1 postgres:16-alpine m-traceforge/alert-receiver:v4.1 --name traceforge
 foreach ($image in "prom/prometheus:v3.2.1 grafana/loki:3.4.2 grafana/tempo:2.7.2 otel/opentelemetry-collector-contrib:0.128.0 grafana/grafana:11.6.1 prom/alertmanager:v0.28.1".Split(" ")) {
     docker pull $image
     kind load docker-image $image --name traceforge
 }
 kubectl @k apply -k k8s
-foreach ($name in 'postgres','inventory-service','payment-service','order-service','otel-collector','loki','tempo','prometheus','grafana','alertmanager','alert-receiver') {
+foreach ($name in 'postgres','kafka','inventory-service','payment-service','order-service','otel-collector','loki','tempo','prometheus','grafana','alertmanager','alert-receiver') {
     kubectl @k rollout status deployment/$name --timeout=210s
 }
 kubectl @k get pods,services,pvc
 ```
 
-The cluster needs a default storage class. Kustomize creates the namespace, Secrets from db.env and alert-token, ConfigMaps for JVM settings and database initialization, eleven internal Services, eleven Deployments and a 1 GiB database claim. The apps explicitly use locally loaded images. No registry login is needed. Only load trusted images into this cluster.
+The cluster needs a default storage class. Kustomize creates the namespace, Secrets from db.env and alert-token, ConfigMaps for JVM settings and database initialization, twelve internal Services, twelve Deployments and separate 1 GiB claims for PostgreSQL and Kafka. Order, payment and inventory use imagePullPolicy Always. Each container start resolves its tag through Docker Hub and can reuse cached layers. The kind node needs registry access. Public pulls need no imagePullSecret, but anonymous pulls can be rate limited. The alert receiver remains local.
 
 ### Access and test
 
@@ -101,6 +118,6 @@ The test writes a new SKU and real orders. It verifies a 700-cent payment, reque
 
 - The init container waits for the PostgreSQL Service. The startup probe allows up to three minutes for the Spring context. Readiness checks the connection to the application's database. Liveness checks the JVM application state independently so a database outage does not trigger mass restarts.
 - Each app requests 100 millicores and 192 MiB and has a limit of one CPU and 512 MiB. Rolling updates keep the existing pod available until the replacement is ready. Port forwards are tied to a single pod and may disconnect during updates.
-- After editing code, run `mvn clean verify`, then `docker compose build`, repeat the kind image load, and run `kubectl @k rollout restart deployment/order-service` for each changed service. New image tags per release are preferable when keeping rollback history. For a new tag, update Compose and the corresponding manifest and load the same tag into kind.
+- After publishing a new commerce tag, apply the updated manifests with `kubectl @k apply -k k8s` and check rollout status. A changed image tag triggers a rollout. Check pulls with `kubectl @k get events --field-selector reason=Pulled`. For changes to the local receiver, rebuild and reload its image into kind and restart its deployment.
 - PostgreSQL uses one replica and the Recreate strategy to prevent concurrent writers to its volume. Replacing the pod interrupts database access briefly. Local storage survives pod replacement but does not protect against deleting the cluster or namespace. This is a development deployment with one shared database account.
 - To pause the apps and release their forwarded ports without deleting data, run `kubectl @k scale deployment/order-service deployment/payment-service deployment/inventory-service --replicas=0`. Reapply the manifests to restore one replica per service. Reopen the port forwards afterward.

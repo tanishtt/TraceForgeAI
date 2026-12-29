@@ -44,8 +44,8 @@ spec:
             limits: {cpu: 100m, memory: 48Mi}
       containers:
         - name: order-service
-          image: m-traceforge/order-service:v3
-          imagePullPolicy: Never
+          image: tanishmohanta/traceforge-order:v3-43e2406
+          imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 8080

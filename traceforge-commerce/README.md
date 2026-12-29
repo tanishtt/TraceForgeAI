@@ -8,6 +8,10 @@ Three Spring Boot 4.2.1 applications use Java 21, Spring Data JPA (Hibernate) an
 
 [Automated alert detection](ALERTING.md) covers PromQL, Alertmanager, webhook delivery and a reproducible local outage drill.
 
+[Automatic incident intake](INCIDENTS.md) covers the incident API, PostgreSQL timeline and Kafka notifications.
+
+[Evidence collection and correlation](EVIDENCE.md) shows how the receiver links a failed checkout to a downstream service using actual telemetry.
+
 ## Run locally
 
 1. Create the databases below in PostgreSQL on localhost port 5432. Use separate statements outside a transaction. Give your application user permission to create tables in the public schema of each database. If these names are already in use, choose empty databases and change each service's src/main/resources/application.properties URL.

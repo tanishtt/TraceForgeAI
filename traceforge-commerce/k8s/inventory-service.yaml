@@ -44,8 +44,8 @@ spec:
             limits: {cpu: 100m, memory: 48Mi}
       containers:
         - name: inventory-service
-          image: m-traceforge/inventory-service:v3
-          imagePullPolicy: Never
+          image: tanishmohanta/traceforge-inventory:v3-43e2406
+          imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 8080

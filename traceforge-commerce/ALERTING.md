@@ -7,9 +7,12 @@ flowchart LR
     P[Prometheus] -->|scrape| C[Commerce Actuator]
     P -->|firing and resolved| A[Alertmanager]
     A -->|authenticated POST| W[Spring webhook]
-    W --> E[In-memory alert episodes]
+    W --> E[(PostgreSQL alerts and incidents)]
+    E -->|pending events| K[Kafka]
     G[Grafana] -->|PromQL| P
 ```
+
+See [automatic incident intake](INCIDENTS.md) for the timeline, Kafka delivery and recovery checks.
 
 ## Where to look
 

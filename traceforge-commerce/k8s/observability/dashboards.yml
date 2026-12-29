@@ -3,5 +3,6 @@ providers:
   - name: Commerce
     type: file
     disableDeletion: true
+    allowUiUpdates: true
     options:
       path: /etc/commerce

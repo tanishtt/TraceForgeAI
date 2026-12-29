@@ -65,7 +65,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: alert-receiver
-          image: m-traceforge/alert-receiver:v2
+          image: m-traceforge/alert-receiver:v4.1
           imagePullPolicy: Never
           envFrom:
             - secretRef:

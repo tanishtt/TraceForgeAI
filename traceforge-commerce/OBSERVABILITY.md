@@ -18,8 +18,8 @@ flowchart LR
 
 [Container instructions](CONTAINERS.md) cover building the JARs, creating the database configuration, image loading and deployment. Maven stages the pinned agent in each target directory. The Dockerfiles attach it at JVM startup. IntelliJ's ordinary local run exposes metrics and emits JSON logs but does not attach that agent automatically.
 
-- **Compose** starts all eleven containers with the same local command as before. The monitoring ports below bind to loopback.
-- **Kubernetes** runs the same eleven workloads inside m-commerce. Use the three app forwards from the container instructions. Open these four additional forwards in separate terminals from the commerce directory. They are only needed for host access. Traffic within the cluster uses Kubernetes DNS.
+- **Compose** starts all twelve containers with the same local command as before. The monitoring ports below bind to loopback.
+- **Kubernetes** runs the same twelve workloads inside m-commerce. Use the three app forwards from the container instructions. Open these four additional forwards in separate terminals from the commerce directory. They are only needed for host access. Traffic within the cluster uses Kubernetes DNS.
 
 ```powershell
 kubectl --kubeconfig=.kube/config --context=kind-traceforge -n m-commerce port-forward svc/grafana 3300:3000

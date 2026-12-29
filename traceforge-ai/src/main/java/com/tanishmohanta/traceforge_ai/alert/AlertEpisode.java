@@ -42,7 +42,7 @@ public class AlertEpisode {
         return true;
     }
 
-    AlertInbox.Event event() {
+    public AlertInbox.Event event() {
         return new AlertInbox.Event(fingerprint, application, rule, severity,
                 resolvedAt == null ? "firing" : "resolved", startsAt, resolvedAt, receivedAt, summary);
     }

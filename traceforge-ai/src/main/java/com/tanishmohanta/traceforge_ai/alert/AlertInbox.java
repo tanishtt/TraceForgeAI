@@ -1,5 +1,6 @@
 package com.tanishmohanta.traceforge_ai.alert;
 
+import com.tanishmohanta.traceforge_ai.incident.IncidentService;
 import java.time.Instant;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
@@ -17,12 +18,21 @@ public class AlertInbox {
     private static final Logger log = LoggerFactory.getLogger(AlertInbox.class);
     private final AlertEpisodeRepository episodes;
 
-    public AlertInbox(AlertEpisodeRepository episodes) {
+    private final IncidentService incidents;
+
+    public AlertInbox(AlertEpisodeRepository episodes, IncidentService incidents) {
+        this.incidents = incidents;
         this.episodes = episodes;
     }
 
     public record Alert(String fingerprint, String status, Instant startsAt, Instant endsAt,
-                        Map<String, String> labels, Map<String, String> annotations) {}
+                        Map<String, String> labels, Map<String, String> annotations) {
+        public Alert {
+            // Match PostgreSQL timestamp precision before looking up retry deliveries.
+            if (startsAt != null) startsAt = startsAt.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+            if (endsAt != null) endsAt = endsAt.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        }
+    }
     public record Event(String fingerprint, String application, String rule, String severity,
                         String status, Instant startsAt, Instant resolvedAt, Instant receivedAt, String summary) {}
 
@@ -33,8 +43,8 @@ public class AlertInbox {
         for (Alert a : alerts) {
             if (a == null || a.fingerprint() == null || a.fingerprint().isBlank() || a.startsAt() == null
                     || a.status() == null || !Set.of("firing", "resolved").contains(a.status())
-                    || a.labels() == null || a.labels().get("application") == null
-                    || a.labels().get("alertname") == null
+                    || a.labels() == null || a.labels().get("application") == null || a.labels().get("application").isBlank()
+                    || a.labels().get("alertname") == null || a.labels().get("alertname").isBlank()
                     || ("resolved".equals(a.status()) && (a.endsAt() == null || a.endsAt().isBefore(a.startsAt()))))
                 throw new ResponseStatusException(BAD_REQUEST, "Invalid alert");
         }
@@ -47,6 +57,7 @@ public class AlertInbox {
             } else {
                 episode = episodes.save(new AlertEpisode(a));
             }
+            incidents.record(episode);
             Event event = episode.event();
             log.info("Alert {} rule={} service={} fingerprint={} started={}", event.status(), event.rule(),
                     event.application(), event.fingerprint(), event.startsAt());

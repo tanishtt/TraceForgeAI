@@ -8,6 +8,7 @@ resources:
   - payment-service.yaml
   - order-service.yaml
   - monitoring.yaml
+  - kafka.yaml
   - alerting.yaml
 configMapGenerator:
   - name: alert-settings
