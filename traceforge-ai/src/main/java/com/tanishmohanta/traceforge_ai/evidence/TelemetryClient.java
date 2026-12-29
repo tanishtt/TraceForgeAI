@@ -31,10 +31,10 @@ public class TelemetryClient {
         http = RestClient.builder().requestFactory(factory).build();
     }
 
-    record LogLine(Instant at, String service, String message, String orderId, String traceId, String exception) {}
-    record Span(String service, String operation, String peer, String httpStatus, boolean error, long durationMs) {}
-    record Trace(String traceId, List<Span> spans) {}
-    record Report(Type event, Instant from, Instant to, Map<String, String> sources,
+    public record LogLine(Instant at, String service, String message, String orderId, String traceId, String exception) {}
+    public record Span(String service, String operation, String peer, String httpStatus, boolean error, long durationMs) {}
+    public record Trace(String traceId, List<Span> spans) {}
+    public record Report(Type event, Instant from, Instant to, Map<String, String> sources,
                   Map<String, Double> metrics, List<LogLine> logs, List<Trace> traces) {}
 
     Report capture(Summary incident, Type type, Instant end) {

@@ -25,7 +25,8 @@ public class EvidenceService {
         if (event == null || !event.getIncidentId().equals(incidentId)) return;
         var incident = incidents.details(incidentId).incident();
         var result = telemetry.capture(incident, event.getEventType(), event.getRecordedAt());
-        evidence.save(new Evidence(eventId, incidentId, json.writeValueAsString(result)));
+        evidence.save(new Evidence(eventId, incidentId, json.writeValueAsString(result),
+                event.getEventType() == IncidentEvent.Type.INCIDENT_OPENED));
     }
 
     public List<Snapshot> read(UUID id) {

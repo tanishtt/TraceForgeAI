@@ -38,3 +38,6 @@ CREATE TABLE IF NOT EXISTS incident_evidence (
     snapshot text NOT NULL
 );
 CREATE INDEX IF NOT EXISTS evidence_by_incident ON incident_evidence (incident_id, event_id);
+
+ALTER TABLE incident_evidence ADD COLUMN IF NOT EXISTS analysis_status varchar(32);
+ALTER TABLE incident_evidence ADD COLUMN IF NOT EXISTS analysis_json text;

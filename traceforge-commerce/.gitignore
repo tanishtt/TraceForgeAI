@@ -3,3 +3,5 @@
 /k8s/db.env
 /.kube/
 /k8s/alert-token
+
+/k8s/openai.env

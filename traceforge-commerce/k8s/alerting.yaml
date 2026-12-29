@@ -65,12 +65,15 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: alert-receiver
-          image: m-traceforge/alert-receiver:v4.1
+          image: m-traceforge/alert-receiver:v5.1
           imagePullPolicy: Never
           envFrom:
             - secretRef:
                 name: database-login
           env:
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef: {name: openai-login, key: OPENAI_API_KEY, optional: true}
             - name: SPRING_PROFILES_ACTIVE
               value: container
             - name: SPRING_CONFIG_IMPORT

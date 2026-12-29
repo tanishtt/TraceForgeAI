@@ -83,7 +83,7 @@ mvn -f ../traceforge-ai clean verify
 docker compose build alert-receiver
 docker pull postgres:16-alpine
 docker pull apache/kafka:4.1.1
-kind load docker-image apache/kafka:4.1.1 postgres:16-alpine m-traceforge/alert-receiver:v4.1 --name traceforge
+kind load docker-image apache/kafka:4.1.1 postgres:16-alpine m-traceforge/alert-receiver:v5.1 --name traceforge
 foreach ($image in "prom/prometheus:v3.2.1 grafana/loki:3.4.2 grafana/tempo:2.7.2 otel/opentelemetry-collector-contrib:0.128.0 grafana/grafana:11.6.1 prom/alertmanager:v0.28.1".Split(" ")) {
     docker pull $image
     kind load docker-image $image --name traceforge

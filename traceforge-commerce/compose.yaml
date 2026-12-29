@@ -51,9 +51,12 @@ services:
       - ./k8s/observability/alertmanager.yml:/etc/commerce/alertmanager.yml:ro
 
   alert-receiver:
-    image: m-traceforge/alert-receiver:v4.1
+    image: m-traceforge/alert-receiver:v5.1
     build: ../traceforge-ai
-    env_file: ./k8s/db.env
+    env_file:
+      - ./k8s/db.env
+      - path: ./k8s/openai.env
+        required: false
     depends_on:
       kafka:
         condition: service_started
